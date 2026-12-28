@@ -11,6 +11,7 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
 
@@ -33,11 +34,11 @@ jobs:
 
       - name: Self test (built exe)
         shell: pwsh
+        timeout-minutes: 5
         run: |
-          & ".\dist\LaptopControl\LaptopControl.exe" --selftest
-          $code = $LASTEXITCODE
+          $proc = Start-Process -FilePath ".\dist\LaptopControl\LaptopControl.exe" -ArgumentList "--selftest" -PassThru -Wait
           Get-Content "$env:TEMP\lc-selftest.log" -ErrorAction SilentlyContinue
-          if ($code -ne 0) { Write-Error "self test failed: $code"; exit 1 }
+          if ($proc.ExitCode -ne 0) { Write-Error "self test failed: $($proc.ExitCode)"; exit 1 }
 
       - name: Build installer
         shell: pwsh
@@ -53,9 +54,9 @@ jobs:
           Start-Process -FilePath ".\dist_installer\LaptopControl-Setup.exe" -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/SP-" -Wait
           $exe = Join-Path $env:LOCALAPPDATA "LaptopControl\LaptopControl.exe"
           if (-not (Test-Path $exe)) { Write-Error "installer did not install the app"; exit 1 }
-          & $exe --selftest
+          $proc = Start-Process -FilePath $exe -ArgumentList "--selftest" -PassThru -Wait
           Get-Content "$env:TEMP\lc-selftest.log" -ErrorAction SilentlyContinue
-          if ($LASTEXITCODE -ne 0) { Write-Error "installed app self test failed"; exit 1 }
+          if ($proc.ExitCode -ne 0) { Write-Error "installed app self test failed: $($proc.ExitCode)"; exit 1 }
 
       - name: Screenshot of the app window
         shell: pwsh

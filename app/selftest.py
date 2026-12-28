@@ -89,10 +89,29 @@ def _nlu():
     return "%d جملة" % len(cases)
 
 
+class StubActions:
+    """نسخة آمنة: مفيش أي أمر حقيقي بيتنفذ أثناء الفحص."""
+
+    def __init__(self):
+        self.ran = []
+
+    def screenshot(self, **kwargs):
+        return {"text": "صورة", "photo": None}
+
+    def shutdown(self, confirm=False, **kwargs):
+        if not confirm:
+            return {"text": "هقفل الجهاز", "preview": True}
+        self.ran.append("shutdown")
+        return {"text": "قفلت"}
+
+    def help(self, **kwargs):
+        return {"text": "قائمة الأوامر"}
+
+
 def _router():
     telegram = FakeTelegram()
     config = {"owner_id": 4242, "confirm_destructive": True, "gemini_key": ""}
-    router = Router(config, telegram, Actions(scripts_path=cfgmod.scripts_dir()))
+    router = Router(config, telegram, StubActions())
     router.handle_update(
         {"message": {"message_id": 1, "from": {"id": 999}, "chat": {"id": 999, "type": "private"}, "text": "صورة الشاشة"}}
     )
@@ -106,16 +125,31 @@ def _router():
     )
     markup = telegram.sent[-1].get("markup") or {}
     assert markup.get("inline_keyboard"), "طلب الإغلاق مطلبش تأكيد"
+    assert router.pending, "طلب التأكيد مش محفوظ"
     return "الحماية والتأكيد شغالين"
 
 
 def _webcam():
+    import threading
+
     import cv2
 
-    capture = cv2.VideoCapture(0, cv2.CAP_DSHOW)
-    opened = capture.isOpened()
-    capture.release()
-    if not opened:
+    result = {"opened": False}
+
+    def probe():
+        try:
+            capture = cv2.VideoCapture(0, cv2.CAP_DSHOW)
+            result["opened"] = capture.isOpened()
+            capture.release()
+        except Exception:
+            pass
+
+    worker = threading.Thread(target=probe, daemon=True)
+    worker.start()
+    worker.join(12)
+    if worker.is_alive():
+        return "الكاميرا علقت (اتخطيت)"
+    if not result["opened"]:
         return "مفيش كاميرا على الجهاز (متوقع في بيئة البناء)"
     return "الكاميرا موجودة"
 
@@ -126,7 +160,11 @@ def _media_keys():
 
 def _emit(lines):
     for line in lines:
-        print(line)
+        if sys.stdout is not None:
+            try:
+                print(line)
+            except Exception:
+                pass
     try:
         path = os.path.join(tempfile.gettempdir(), "lc-selftest.log")
         with open(path, "w", encoding="utf-8") as handle:

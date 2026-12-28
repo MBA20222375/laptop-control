@@ -111,13 +111,16 @@ def resolve_path(raw):
 
 
 def is_protected(path):
-    low = os.path.abspath(path).lower().rstrip("\\") + "\\"
-    for item in PROTECTED:
-        if low == item or low == item.rstrip("\\") + "\\":
-            return True
-    if low.rstrip("\\") == HOME.lower():
-        return True
-    return False
+    """يمنع المسح في مسارات النظام أو مجلد المستخدم نفسه."""
+    import ntpath
+
+    def norm(value):
+        return ntpath.normpath(str(value)).lower().rstrip("\\/")
+
+    blocked = {norm(item) for item in PROTECTED}
+    blocked.add(norm(HOME))
+    candidates = {norm(path), os.path.normpath(str(path)).lower().rstrip("\\/")}
+    return bool(candidates & blocked)
 
 
 class Actions:
@@ -246,17 +249,23 @@ class Actions:
         ctypes.windll.user32.LockWorkStation()
         return {"text": "قفلت الشاشة"}
 
-    def shutdown(self, **_):
+    def shutdown(self, confirm=False, **_):
+        if not confirm:
+            return {"text": "هقفل الجهاز نهائي", "preview": True}
         self._require_windows()
         subprocess.run(["shutdown", "/s", "/t", "0"], check=False)
         return {"text": "جاري إغلاق الجهاز"}
 
-    def restart(self, **_):
+    def restart(self, confirm=False, **_):
+        if not confirm:
+            return {"text": "هعمل إعادة تشغيل للجهاز", "preview": True}
         self._require_windows()
         subprocess.run(["shutdown", "/r", "/t", "0"], check=False)
         return {"text": "جاري إعادة التشغيل"}
 
-    def sleep(self, **_):
+    def sleep(self, confirm=False, **_):
+        if not confirm:
+            return {"text": "هحط الجهاز في وضع السكون", "preview": True}
         self._require_windows()
         subprocess.run(["rundll32.exe", "powrprof.dll,SetSuspendState", "0,1,0"], check=False)
         return {"text": "الجهاز دخل وضع السكون"}
