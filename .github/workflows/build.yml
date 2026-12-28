@@ -1,0 +1,87 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+
+      - name: Unit tests
+        run: python -m pytest -q
+
+      - name: Build exe
+        run: >
+          pyinstaller --noconfirm --clean --windowed --name LaptopControl
+          --icon assets/icon.ico --collect-all cv2 run.py
+
+      - name: Self test (built exe)
+        shell: pwsh
+        run: |
+          & ".\dist\LaptopControl\LaptopControl.exe" --selftest
+          $code = $LASTEXITCODE
+          Get-Content "$env:TEMP\lc-selftest.log" -ErrorAction SilentlyContinue
+          if ($code -ne 0) { Write-Error "self test failed: $code"; exit 1 }
+
+      - name: Build installer
+        shell: pwsh
+        run: |
+          choco install innosetup --no-progress -y
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer\laptop_control.iss
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Get-ChildItem dist_installer
+
+      - name: Silent install and run installed copy
+        shell: pwsh
+        run: |
+          Start-Process -FilePath ".\dist_installer\LaptopControl-Setup.exe" -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/SP-" -Wait
+          $exe = Join-Path $env:LOCALAPPDATA "LaptopControl\LaptopControl.exe"
+          if (-not (Test-Path $exe)) { Write-Error "installer did not install the app"; exit 1 }
+          & $exe --selftest
+          Get-Content "$env:TEMP\lc-selftest.log" -ErrorAction SilentlyContinue
+          if ($LASTEXITCODE -ne 0) { Write-Error "installed app self test failed"; exit 1 }
+
+      - name: Screenshot of the app window
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          $exe = Join-Path $env:LOCALAPPDATA "LaptopControl\LaptopControl.exe"
+          $proc = Start-Process -FilePath $exe -ArgumentList "--ui-shot","$PWD\ui.png" -PassThru
+          $proc | Wait-Process -Timeout 60 -ErrorAction SilentlyContinue
+          if (Test-Path ".\ui.png") { Get-Item .\ui.png | Select-Object Length } else { Write-Error "no screenshot" }
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.0
+          name: Laptop Control 1.0.0
+          body: "Windows setup for Laptop Control 1.0.0"
+          files: |
+            dist_installer/LaptopControl-Setup.exe
+            ui.png
+          fail_on_unmatched_files: false
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: laptop-control-build
+          path: |
+            dist_installer/LaptopControl-Setup.exe
+            ui.png
+            dist/LaptopControl/LaptopControl.exe
