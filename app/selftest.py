@@ -31,11 +31,15 @@ class FakeTelegram:
 
 
 def check(name, fn, critical=True):
+    import traceback
+
     try:
         detail = fn()
         RESULTS.append((name, True, detail or "ok", critical))
     except Exception as exc:
-        RESULTS.append((name, False, "%s: %s" % (type(exc).__name__, exc), critical))
+        tb = traceback.format_exc().strip().splitlines()
+        tail = " | ".join(line.strip() for line in tb[-3:])
+        RESULTS.append((name, False, "%s: %s — %s" % (type(exc).__name__, exc, tail), critical))
 
 
 def _config_roundtrip():
@@ -154,6 +158,13 @@ def _webcam():
     return "الكاميرا موجودة"
 
 
+def _cv2_import():
+    import cv2
+    import numpy
+
+    return "cv2 %s · numpy %s" % (cv2.__version__, numpy.__version__)
+
+
 def _media_keys():
     return "مش بيتفحص هنا عن قصد"
 
@@ -183,6 +194,7 @@ def run():
     check("قائمة البرامج", _apps)
     check("فهم الأوامر", _nlu)
     check("حماية المالك والتأكيد", _router)
+    check("استيراد cv2", _cv2_import, critical=False)
     check("الكاميرا", _webcam, critical=False)
     check("أزرار الميديا", _media_keys, critical=False)
 
