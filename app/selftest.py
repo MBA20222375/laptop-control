@@ -86,11 +86,28 @@ def _nlu():
         "اقفل الجهاز": "shutdown",
         "البطارية": "sysinfo",
         "صورة بالكاميرا": "webcam",
+        "كليك": "mouse_click",
+        "سكرول لفوق": "mouse_scroll",
+        "اكتب تجربة": "type_text",
+        "اضغط انتر": "press_keys",
     }
     for text, expected in cases.items():
         got = nlu.rules_interpret(text)["action"]
         assert got == expected, "%s → %s (متوقع %s)" % (text, got, expected)
     return "%d جملة" % len(cases)
+
+
+def _input_gate():
+    """التحكم في الماوس والكيبورد لازم يكون مقفول افتراضيًا."""
+    actions = Actions()
+    for call in (actions.mouse_click, actions.type_text, actions.press_keys):
+        try:
+            call()
+        except Exception as exc:
+            assert "مقفول" in str(exc), "رسالة الرفض مش واضحة: %s" % exc
+        else:
+            raise AssertionError("التحكم اتفعّل من غير ما المالك يفعّله")
+    return "مقفول افتراضيًا"
 
 
 class StubActions:
@@ -193,6 +210,7 @@ def run():
     check("بطارية ومساحة", _battery)
     check("قائمة البرامج", _apps)
     check("فهم الأوامر", _nlu)
+    check("قفل الماوس والكيبورد", _input_gate)
     check("حماية المالك والتأكيد", _router)
     check("استيراد cv2", _cv2_import, critical=False)
     check("الكاميرا", _webcam, critical=False)

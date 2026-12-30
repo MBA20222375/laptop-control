@@ -126,15 +126,22 @@ def is_protected(path):
 class Actions:
     """كل أمر بيرجع dict فيه text وربما photo."""
 
-    def __init__(self, scripts_path=None, log=None):
+    def __init__(self, scripts_path=None, log=None, config=None):
         self.scripts_path = scripts_path
         self.log = log or (lambda msg: None)
+        self.config = config
         self._app_index = None
 
     # ---------- أدوات داخلية ----------
     def _require_windows(self):
         if not IS_WINDOWS:
             raise ActionError("الأمر ده بيشتغل على ويندوز بس")
+
+    def _require_input_control(self):
+        """الماوس والكيبورد مقفولين افتراضيًا لحد ما المالك يفعّلهم من الواجهة."""
+        if not self.config or not self.config.get("allow_input_control", False):
+            raise ActionError(INPUT_DISABLED_TEXT)
+        self._require_windows()
 
     def _start_menu_dirs(self):
         dirs = [
@@ -297,6 +304,65 @@ class Actions:
         self._require_windows()
         self._key(0xAD)
         return {"text": "كتمت الصوت"}
+
+    # ---------- الماوس والكيبورد ----------
+    def mouse_move(self, dx=None, dy=None, x=None, y=None, **_):
+        self._require_input_control()
+        from . import input_control
+
+        if x is not None and y is not None:
+            input_control.move_to(int(x), int(y))
+            return {"text": "وديت الماوس على (%d, %d)" % (int(x), int(y))}
+        step_x = int(dx or 0)
+        step_y = int(dy or 0)
+        if not step_x and not step_y:
+            raise ActionError("حدد الحركة: «حرك الماوس 200 يمين» أو «حرك الماوس 100 تحت»")
+        input_control.move(step_x, step_y)
+        return {"text": "حركت الماوس (أفقي %d، رأسي %d)" % (step_x, step_y)}
+
+    def mouse_click(self, button="left", count=1, **_):
+        self._require_input_control()
+        from . import input_control
+
+        name = {"left": "شمال", "right": "يمين", "middle": "وسط"}.get(str(button).lower(), "شمال")
+        clicks = max(1, min(3, int(count or 1)))
+        input_control.click(str(button).lower(), clicks)
+        if clicks == 2:
+            return {"text": "عملت دبل كليك %s" % name}
+        if clicks > 2:
+            return {"text": "عملت %d كليكات %s" % (clicks, name)}
+        return {"text": "عملت كليك %s" % name}
+
+    def mouse_scroll(self, amount=3, **_):
+        self._require_input_control()
+        from . import input_control
+
+        steps = int(amount or 0)
+        if not steps:
+            raise ActionError("حدد اتجاه السكرول: «سكرول لفوق» أو «سكرول لتحت»")
+        input_control.scroll(steps)
+        return {"text": "عملت سكرول %s %d" % ("لفوق" if steps > 0 else "لتحت", abs(steps))}
+
+    def type_text(self, text=None, **_):
+        self._require_input_control()
+        from . import input_control
+
+        value = str(text or "")
+        if not value.strip():
+            raise ActionError("محتاج النص اللي أكتبه، مثال: «اكتب مرحبا»")
+        value = value[: input_control.MAX_TEXT]
+        input_control.type_text(value)
+        return {"text": "كتبت %d حرف" % len(value)}
+
+    def press_keys(self, keys=None, **_):
+        self._require_input_control()
+        from . import input_control
+
+        combo = str(keys or "").strip()
+        if not combo:
+            raise ActionError("محتاج الزرار، مثال: «اضغط انتر» أو «اضغط ctrl+s»")
+        input_control.press(combo)
+        return {"text": "دوست %s" % combo}
 
     def sysinfo(self, **_):
         import psutil
@@ -467,4 +533,17 @@ HELP_TEXT = """الأوامر اللي أقدر أنفذها:
 🧹 «امسح <مسار>»
 📜 «السكربتات» / «شغل سكربت backup»
 
+🖱️ الماوس والكيبورد (لازم تفعّلهم من البرنامج على اللابتوب الأول):
+• «حرك الماوس 300 يمين» / «حرك الماوس 100 تحت»
+• «كليك» / «دبل كليك» / «كليك يمين»
+• «سكرول لفوق» / «سكرول لتحت 5»
+• «اكتب مرحبا» أو «اكتب أي كلام»
+• «اضغط انتر» / «اضغط ctrl+s» / «اضغط alt+tab»
+
 وكمان تقدر تكتب بالطريقة اللي تريحك، وأنا أفهمها."""
+
+INPUT_DISABLED_TEXT = (
+    "التحكم في الماوس والكيبورد مقفول.\n"
+    "افتح البرنامج على اللابتوب، علّم على «السماح بالتحكم في الماوس والكيبورد من تليجرام»، "
+    "واضغط «حفظ وتشغيل» (أو علّم من الإعدادات وهو شغال)."
+)

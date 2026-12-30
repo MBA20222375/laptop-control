@@ -23,7 +23,7 @@ class App:
         self.root = root
         self.config = config
         self.runner = None
-        self.actions = Actions(scripts_path=cfgmod.scripts_dir(), log=self.log)
+        self.actions = Actions(scripts_path=cfgmod.scripts_dir(), log=self.log, config=config)
         self._build()
         self._refresh_state()
 
@@ -31,8 +31,8 @@ class App:
     def _build(self):
         self.root.title("متحكم اللابتوب — أوامر من الموبايل")
         self.root.configure(bg=BG)
-        self.root.geometry("760x640")
-        self.root.minsize(700, 580)
+        self.root.geometry("760x700")
+        self.root.minsize(700, 640)
 
         header = tk.Frame(self.root, bg=BG)
         header.pack(fill="x", padx=18, pady=(16, 6))
@@ -58,6 +58,32 @@ class App:
         self._field(card, "توكن البوت من BotFather", self.token_var, secret=True)
         self._field(card, "آيدي المالك على تليجرام (أرقام)", self.owner_var)
         self._field(card, "مفتاح Gemini المجاني (اختياري)", self.gemini_var, secret=True)
+
+        self.allow_input_var = tk.BooleanVar(value=bool(self.config.get("allow_input_control", False)))
+        input_row = tk.Frame(card, bg=CARD)
+        input_row.pack(fill="x", padx=12, pady=(4, 2))
+        tk.Checkbutton(
+            input_row,
+            text="السماح بالتحكم في الماوس والكيبورد من تليجرام",
+            variable=self.allow_input_var,
+            command=self.toggle_input_control,
+            bg=CARD,
+            fg=FG,
+            selectcolor="#0b1220",
+            activebackground=CARD,
+            activeforeground=FG,
+            font=("Segoe UI", 10),
+            anchor="e",
+        ).pack(side="right")
+        tk.Label(
+            card,
+            text="مقفول افتراضيًا: لو مش مفعّل، أوامر الماوس والكيبورد بترجع برسالة إنه مقفول. فعّله وقت ما تكون محتاج تتحكم من بعيد، واقفله بعدها.",
+            bg=CARD,
+            fg=MUTED,
+            font=("Segoe UI", 9),
+            wraplength=700,
+            justify="right",
+        ).pack(anchor="e", padx=12, pady=(0, 8))
 
         buttons = tk.Frame(self.root, bg=BG)
         buttons.pack(fill="x", padx=18)
@@ -140,6 +166,12 @@ class App:
         self.status.configure(text="● شغال" if running else "● متوقف", fg=ACCENT if running else DANGER)
 
     # ---------- الأزرار ----------
+    def toggle_input_control(self):
+        enabled = bool(self.allow_input_var.get())
+        self.config["allow_input_control"] = enabled
+        self.config.save()
+        self.log("التحكم في الماوس والكيبورد: %s" % ("مفعّل" if enabled else "مقفول"))
+
     def save(self):
         token = self.token_var.get().strip()
         owner_text = self.owner_var.get().strip()
@@ -147,6 +179,7 @@ class App:
         self.config["bot_token"] = token
         self.config["owner_id"] = owner
         self.config["gemini_key"] = self.gemini_var.get().strip()
+        self.config["allow_input_control"] = bool(self.allow_input_var.get())
         self.config.save()
         return token, owner
 

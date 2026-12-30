@@ -27,7 +27,7 @@ def setup_logging():
 def headless(config):
     setup_logging()
     telegram = Telegram(config["bot_token"])
-    actions = Actions(scripts_path=cfgmod.scripts_dir(), log=print)
+    actions = Actions(scripts_path=cfgmod.scripts_dir(), log=print, config=config)
     router = Router(config, telegram, actions, log=print)
     runner = BotRunner(telegram, router, log=print)
     runner.start()

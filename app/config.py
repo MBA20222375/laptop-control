@@ -36,6 +36,7 @@ DEFAULTS = {
     "gemini_model": "gemini-3.5-flash-lite",
     "confirm_destructive": True,
     "start_with_windows": False,
+    "allow_input_control": False,
 }
 
 
