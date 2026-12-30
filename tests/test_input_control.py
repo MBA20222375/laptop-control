@@ -33,7 +33,8 @@ def test_input_control_off_when_config_says_false():
         actions.mouse_click()
 
 
-def test_input_control_needs_windows():
+def test_input_control_needs_windows(monkeypatch):
+    monkeypatch.setattr("app.actions.IS_WINDOWS", False)
     actions = Actions(config=Config({"allow_input_control": True}))
     with pytest.raises(ActionError) as error:
         actions.mouse_click()
